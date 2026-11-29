@@ -1,0 +1,631 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private profile and default tenant workspace reference for an authenticated salon operator.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "defaultSalonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "defaultSalonId", "createdAt", "updatedAt"]
+    },
+    "Salon": {
+      "title": "Salon",
+      "description": "Top-level multi-tenant salon organization workspace and settings.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "seeded": { "type": "boolean" },
+        "inactiveDaysThreshold": { "type": "number" },
+        "birthdayWindowDays": { "type": "number" },
+        "workingMonthStartDay": { "type": "number" },
+        "feeDeductionPct": { "type": "number" },
+        "lastBackupAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "currency", "timezone", "seeded", "createdAt", "updatedAt"]
+    },
+    "Center": {
+      "title": "Center",
+      "description": "Physical salon or bridal studio branch location.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "taxRate": { "type": "number" },
+        "openHour": { "type": "number" },
+        "closeHour": { "type": "number" },
+        "chairCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "name", "city", "address", "phone", "taxRate", "openHour", "closeHour", "chairCount", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Salon provider with targets, commission slabs, and shift schedule.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "roleTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "specialty": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "avatarUrl": { "type": "string", "maxLength": 300 },
+        "commissionRate": { "type": "number" },
+        "hourlyRate": { "type": "number" },
+        "monthlyTarget": { "type": "number" },
+        "weekdayDailyTarget": { "type": "number" },
+        "weekendDailyTarget": { "type": "number" },
+        "dailyTarget": { "type": "number" },
+        "incentivePct": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "on_leave", "off_duty"] },
+        "shiftStartHour": { "type": "number" },
+        "shiftEndHour": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "name", "roleTitle", "specialty", "avatarUrl", "commissionRate", "hourlyRate", "status", "shiftStartHour", "shiftEndHour", "createdAt", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Bookable service with Regular/Premium/Combo classification, combo incentive, and default backbar usage.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Hair", "Color", "Skin & Facial", "Massage & Body", "Nails", "Bridal & Packages"] },
+        "serviceTier": { "type": "string", "enum": ["Regular", "Premium", "Combo"] },
+        "comboIncentive": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "price": { "type": "number" },
+        "taxable": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 400 },
+        "defaultBackbarUsage": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "name", "category", "durationMinutes", "price", "taxable", "active", "description", "createdAt", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Salon guest profile with gender, DOB, contact details, loyalty tier, and formula notes.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "gender": { "type": "string", "enum": ["Female", "Male", "Other"] },
+        "dob": { "type": "string", "maxLength": 20 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "tier": { "type": "string", "enum": ["Standard", "Silver", "Gold", "VIP"] },
+        "membershipName": { "type": "string", "maxLength": 100 },
+        "loyaltyPoints": { "type": "number" },
+        "totalSpend": { "type": "number" },
+        "visitCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "lastVisitDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "fullName", "email", "phone", "tier", "membershipName", "loyaltyPoints", "totalSpend", "visitCount", "notes", "lastVisitDate", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled client booking assigned to a provider and time block.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Hair", "Color", "Skin & Facial", "Massage & Body", "Nails", "Bridal & Packages"] },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "startMinutes": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["booked", "confirmed", "checked_in", "in_service", "completed", "cancelled", "no_show"] },
+        "source": { "type": "string", "maxLength": 40 },
+        "roomOrChair": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "invoiceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "clientId", "clientName", "staffId", "staffName", "serviceId", "serviceName", "category", "date", "startMinutes", "durationMinutes", "price", "status", "roomOrChair", "notes", "invoiceId", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Retail product SKU tracked per center.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["Hair Care", "Skin Care", "Color & Backbar", "Tools", "Retail"] },
+        "stockQty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "retailPrice": { "type": "number" },
+        "isRetail": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "sku", "name", "brand", "category", "stockQty", "reorderLevel", "unitCost", "retailPrice", "isRetail", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Point-of-sale checkout bill supporting per-line staff attribution, retail deductions, backbar usage, discounts, and GST.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "appointmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 40 },
+        "clientGender": { "type": "string", "maxLength": 20 },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "itemsSummary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "lineItems": { "type": "array" },
+        "productsUsed": { "type": "array" },
+        "productAmount": { "type": "number" },
+        "serviceTotal": { "type": "number" },
+        "retailTotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "discountFlat": { "type": "number" },
+        "discountPct": { "type": "number" },
+        "offerCode": { "type": "string", "maxLength": 40 },
+        "tax": { "type": "number" },
+        "tip": { "type": "number" },
+        "makeupAdvance": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Card", "Cash", "UPI", "Mixed", "Membership", "Gift Card", "Split"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["paid", "refunded"] },
+        "issuedDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "invoiceNumber", "appointmentId", "clientId", "clientName", "staffId", "staffName", "itemsSummary", "serviceTotal", "retailTotal", "discount", "tax", "tip", "grandTotal", "paymentMethod", "status", "issuedDate", "createdAt", "updatedAt"]
+    },
+    "MembershipPlan": {
+      "title": "MembershipPlan",
+      "description": "Recurring salon membership tier or service package.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tier": { "type": "string", "enum": ["Silver", "Gold", "VIP"] },
+        "monthlyPrice": { "type": "number" },
+        "validityDays": { "type": "number" },
+        "includedServices": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "serviceDiscountPct": { "type": "number" },
+        "retailDiscountPct": { "type": "number" },
+        "activeMembersCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "name", "tier", "monthlyPrice", "includedServices", "retailDiscountPct", "activeMembersCount", "status", "createdAt", "updatedAt"]
+    },
+    "OfferCode": {
+      "title": "OfferCode",
+      "description": "Promotional coupon or offer code with usage tracking.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 200 },
+        "discountType": { "type": "string", "enum": ["percent", "flat"] },
+        "discountValue": { "type": "number" },
+        "usageCount": { "type": "number" },
+        "maxUses": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "code", "discountType", "discountValue", "usageCount", "maxUses", "active", "createdAt", "updatedAt"]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Lead or walk-in enquiry tracked through the conversion funnel.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "source": { "type": "string", "maxLength": 50 },
+        "serviceInterest": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["New", "Follow-up", "Booked", "Converted", "Lost"] },
+        "followUpDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "appointmentId": { "type": "string", "maxLength": 128 },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "name", "phone", "source", "status", "followUpDate", "notes", "createdAt", "updatedAt"]
+    },
+    "OutreachLog": {
+      "title": "OutreachLog",
+      "description": "Birthday and win-back outreach campaign log entry.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "campaignType": { "type": "string", "enum": ["birthday", "winback", "reminder"] },
+        "message": { "type": "string", "maxLength": 500 },
+        "sentDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "clientId", "clientName", "phone", "campaignType", "message", "sentDate", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily staff attendance status feeding OT & payroll.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Present", "Absent", "Half day", "Leave", "Off"] },
+        "hoursWorked": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "staffId", "staffName", "date", "status", "createdAt", "updatedAt"]
+    },
+    "RosterEntry": {
+      "title": "RosterEntry",
+      "description": "Scheduled staff shift roster entry.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "shiftStartHour": { "type": "number" },
+        "shiftEndHour": { "type": "number" },
+        "isOff": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "staffId", "date", "shiftStartHour", "shiftEndHour", "isOff", "createdAt", "updatedAt"]
+    },
+    "MakeupBooking": {
+      "title": "MakeupBooking",
+      "description": "Bridal, groom, and party makeup booking with 6-stage workflow and payment ledger.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 40 },
+        "packageType": { "type": "string", "enum": ["Bride", "Groom", "Party"] },
+        "packagePrice": { "type": "number" },
+        "packageFeatures": { "type": "string", "maxLength": 400 },
+        "servicesIncluded": { "type": "string", "maxLength": 400 },
+        "packageNotes": { "type": "string", "maxLength": 400 },
+        "location": { "type": "string", "maxLength": 200 },
+        "eventDate": { "type": "string", "maxLength": 30 },
+        "eventTime": { "type": "string", "maxLength": 20 },
+        "trialDate": { "type": "string", "maxLength": 30 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 100 },
+        "stage": { "type": "string", "enum": ["Enquiry", "Confirmed", "Trial done", "Event done", "Balance collected", "Closed"] },
+        "payments": { "type": "array" },
+        "driveLink": { "type": "string", "maxLength": 300 },
+        "rating": { "type": "number" },
+        "review": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "bookingCode", "clientName", "packageType", "packagePrice", "stage", "payments", "createdAt", "updatedAt"]
+    },
+    "BackbarProduct": {
+      "title": "BackbarProduct",
+      "description": "In-salon backbar stock item tracked by brand, unit (count/g/ml), and usage across bills.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["Facial Kit", "Cream", "Gel", "Colour", "Developer", "Serum"] },
+        "unit": { "type": "string", "enum": ["count", "grams", "ml"] },
+        "packSize": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "costPerPack": { "type": "number" },
+        "vendor": { "type": "string", "maxLength": 100 },
+        "vendorPhone": { "type": "string", "maxLength": 40 },
+        "expiryDate": { "type": "string", "maxLength": 20 },
+        "openingStock": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "name", "brand", "kind", "unit", "packSize", "reorderLevel", "costPerPack", "vendor", "openingStock", "createdAt", "updatedAt"]
+    },
+    "StockMove": {
+      "title": "StockMove",
+      "description": "Backbar stock receipt, wastage, or physical adjustment move.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "moveType": { "type": "string", "enum": ["receipt", "wastage", "adjustment"] },
+        "quantity": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "recordedBy": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "productId", "productName", "moveType", "quantity", "reason", "recordedBy", "date", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Backbar purchase order (PO-0001) supporting partial and full receiving.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "vendor": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "vendorPhone": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Draft", "Sent", "Partial", "Received"] },
+        "items": { "type": "array" },
+        "totalCost": { "type": "number" },
+        "orderDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "poNumber", "vendor", "status", "items", "totalCost", "orderDate", "createdAt", "updatedAt"]
+    },
+    "StockEntry": {
+      "title": "StockEntry",
+      "description": "Retail vendor stock invoice entry adding retail stock and recording landing price.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "vendor": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "items": { "type": "array" },
+        "totalCost": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "invoiceNumber", "vendor", "date", "items", "totalCost", "createdAt", "updatedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Salon operating expense record.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "category", "date", "amount", "createdAt", "updatedAt"]
+    },
+    "PayrollRecord": {
+      "title": "PayrollRecord",
+      "description": "Daily staff OT and incentive calculation saved per staff per date.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "centerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "grossSales": { "type": "number" },
+        "netSales": { "type": "number" },
+        "targetApplied": { "type": "number" },
+        "normalIncentive": { "type": "number" },
+        "comboIncentive": { "type": "number" },
+        "otHours": { "type": "number" },
+        "otPay": { "type": "number" },
+        "totalPayout": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "centerId", "staffId", "staffName", "date", "grossSales", "netSales", "normalIncentive", "comboIncentive", "otHours", "otPay", "totalPayout", "createdAt", "updatedAt"]
+    },
+    "PnlLiability": {
+      "title": "PnlLiability",
+      "description": "Admin Profit & Loss liabilities persisted per date range key from_to.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "toDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "fromDate", "toDate", "items", "totalAmount", "createdAt", "updatedAt"]
+    },
+    "TeamUser": {
+      "title": "TeamUser",
+      "description": "Tenant operator login profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["owner", "admin", "manager", "staff"] },
+        "active": { "type": "boolean" },
+        "linkedStaffId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "salonId", "name", "email", "role", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Private operator profile storing email and default salon tenant ID."
+    },
+    "/salons/{salonId}": {
+      "schema": { "$ref": "#/entities/Salon" },
+      "description": "Top-level salon tenant organization document."
+    },
+    "/salons/{salonId}/centers/{centerId}": {
+      "schema": { "$ref": "#/entities/Center" },
+      "description": "Branch locations within a salon tenant."
+    },
+    "/salons/{salonId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Stylists and makeup artists with daily weekday/weekend targets."
+    },
+    "/salons/{salonId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Service catalog entries including Regular/Premium/Combo and backbar recipes."
+    },
+    "/salons/{salonId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Client CRM records with gender, DOB, loyalty tier, and formulas."
+    },
+    "/salons/{salonId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Scheduled appointments on the calendar."
+    },
+    "/salons/{salonId}/inventory/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Retail product inventory SKUs."
+    },
+    "/salons/{salonId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "POS checkout invoices and per-line staff attribution."
+    },
+    "/salons/{salonId}/memberships/{planId}": {
+      "schema": { "$ref": "#/entities/MembershipPlan" },
+      "description": "Recurring membership plans."
+    },
+    "/salons/{salonId}/offerCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/OfferCode" },
+      "description": "Promotional offer codes and usage counters."
+    },
+    "/salons/{salonId}/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Enquiries tracked through the booking funnel."
+    },
+    "/salons/{salonId}/outreachLogs/{logId}": {
+      "schema": { "$ref": "#/entities/OutreachLog" },
+      "description": "Birthday and win-back outreach log."
+    },
+    "/salons/{salonId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily staff attendance records."
+    },
+    "/salons/{salonId}/rosters/{rosterId}": {
+      "schema": { "$ref": "#/entities/RosterEntry" },
+      "description": "Staff shift roster entries."
+    },
+    "/salons/{salonId}/makeupBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/MakeupBooking" },
+      "description": "Bridal/groom/party makeup bookings (MK-0001)."
+    },
+    "/salons/{salonId}/backbarProducts/{productId}": {
+      "schema": { "$ref": "#/entities/BackbarProduct" },
+      "description": "Backbar salon consumables tracked separately from retail inventory."
+    },
+    "/salons/{salonId}/stockMoves/{moveId}": {
+      "schema": { "$ref": "#/entities/StockMove" },
+      "description": "Backbar stock receipts, wastage, and stock-count adjustments."
+    },
+    "/salons/{salonId}/purchaseOrders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Backbar purchase orders (PO-0001)."
+    },
+    "/salons/{salonId}/stockEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/StockEntry" },
+      "description": "Retail vendor stock invoices."
+    },
+    "/salons/{salonId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Salon expenses log."
+    },
+    "/salons/{salonId}/payrollRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/PayrollRecord" },
+      "description": "Saved daily staff OT and incentive calculations."
+    },
+    "/salons/{salonId}/pnlLiabilities/{rangeId}": {
+      "schema": { "$ref": "#/entities/PnlLiability" },
+      "description": "Admin Profit & Loss liabilities keyed by date range."
+    },
+    "/salons/{salonId}/teamUsers/{userRecordId}": {
+      "schema": { "$ref": "#/entities/TeamUser" },
+      "description": "Tenant team user accounts and roles."
+    }
+  }
+}

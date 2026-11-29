@@ -1,0 +1,8 @@
+{
+  "name": "Atelier Salon OS",
+  "description": "Multi-tenant salon and bridal studio SaaS platform with appointment scheduling, split-staff POS billing, client CRM, back-bar stock & purchase orders, bridal makeup workflow, OT & incentives, 8-tab reporting, admin P&L, and AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

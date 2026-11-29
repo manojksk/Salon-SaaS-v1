@@ -1,0 +1,1155 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'manoj.kumar9328@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function isValidIsoDate(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerOfSalon(salonId) {
+      return get(/databases/$(database)/documents/salons/$(salonId)).data.ownerUid == request.auth.uid;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserPrivateProfile(data) {
+      let keys = ['uid', 'email', 'displayName', 'defaultSalonId', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 1 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidOptionalId(data.defaultSalonId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSalon(data) {
+      let requiredKeys = ['ownerUid', 'name', 'currency', 'timezone', 'seeded', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'name', 'currency', 'timezone', 'seeded',
+        'inactiveDaysThreshold', 'birthdayWindowDays', 'workingMonthStartDay',
+        'feeDeductionPct', 'lastBackupAt', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.currency is string && data.currency.size() == 3 &&
+        data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64 &&
+        data.seeded is bool &&
+        (!('inactiveDaysThreshold' in data) || (data.inactiveDaysThreshold is number && data.inactiveDaysThreshold >= 1 && data.inactiveDaysThreshold <= 365)) &&
+        (!('birthdayWindowDays' in data) || (data.birthdayWindowDays is number && data.birthdayWindowDays >= 0 && data.birthdayWindowDays <= 90)) &&
+        (!('workingMonthStartDay' in data) || (data.workingMonthStartDay is number && data.workingMonthStartDay >= 1 && data.workingMonthStartDay <= 28)) &&
+        (!('feeDeductionPct' in data) || (data.feeDeductionPct is number && data.feeDeductionPct >= 0 && data.feeDeductionPct <= 30)) &&
+        (!('lastBackupAt' in data) || (data.lastBackupAt is string && data.lastBackupAt.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCenter(data, salonId) {
+      let keys = ['ownerUid', 'salonId', 'name', 'city', 'address', 'phone', 'taxRate', 'openHour', 'closeHour', 'chairCount', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 200 &&
+        data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40 &&
+        data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 35 &&
+        data.openHour is int && data.openHour >= 5 && data.openHour <= 12 &&
+        data.closeHour is int && data.closeHour >= 13 && data.closeHour <= 23 &&
+        data.chairCount is int && data.chairCount >= 1 && data.chairCount <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffMember(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'name', 'roleTitle', 'specialty', 'avatarUrl', 'commissionRate', 'hourlyRate', 'status', 'shiftStartHour', 'shiftEndHour', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'salonId', 'centerId', 'name', 'roleTitle', 'specialty',
+        'phone', 'avatarUrl', 'commissionRate', 'hourlyRate',
+        'monthlyTarget', 'weekdayDailyTarget', 'weekendDailyTarget', 'dailyTarget', 'incentivePct',
+        'status', 'shiftStartHour', 'shiftEndHour', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 80 &&
+        data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 140 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 300 &&
+        data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100 &&
+        data.hourlyRate is number && data.hourlyRate >= 0 && data.hourlyRate <= 50000 &&
+        (!('monthlyTarget' in data) || (data.monthlyTarget is number && data.monthlyTarget >= 0 && data.monthlyTarget <= 10000000)) &&
+        (!('weekdayDailyTarget' in data) || (data.weekdayDailyTarget is number && data.weekdayDailyTarget >= 0 && data.weekdayDailyTarget <= 1000000)) &&
+        (!('weekendDailyTarget' in data) || (data.weekendDailyTarget is number && data.weekendDailyTarget >= 0 && data.weekendDailyTarget <= 1000000)) &&
+        (!('dailyTarget' in data) || (data.dailyTarget is number && data.dailyTarget >= 0 && data.dailyTarget <= 1000000)) &&
+        (!('incentivePct' in data) || (data.incentivePct is number && data.incentivePct >= 0 && data.incentivePct <= 100)) &&
+        data.status in ['active', 'on_leave', 'off_duty'] &&
+        data.shiftStartHour is int && data.shiftStartHour >= 5 && data.shiftStartHour <= 16 &&
+        data.shiftEndHour is int && data.shiftEndHour >= 12 && data.shiftEndHour <= 23 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServiceItem(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'name', 'category', 'durationMinutes', 'price', 'taxable', 'active', 'description', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'salonId', 'name', 'category', 'serviceTier', 'comboIncentive',
+        'durationMinutes', 'price', 'taxable', 'active', 'description', 'defaultBackbarUsage',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category in ['Hair', 'Color', 'Skin & Facial', 'Massage & Body', 'Nails', 'Bridal & Packages'] &&
+        (!('serviceTier' in data) || (data.serviceTier in ['Regular', 'Premium', 'Combo'])) &&
+        (!('comboIncentive' in data) || (data.comboIncentive is number && data.comboIncentive >= 0 && data.comboIncentive <= 50000)) &&
+        data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.price is number && data.price >= 0 && data.price <= 1000000 &&
+        data.taxable is bool &&
+        data.active is bool &&
+        data.description is string && data.description.size() <= 400 &&
+        (!('defaultBackbarUsage' in data) || isValidMapList(data.defaultBackbarUsage, 20)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'fullName', 'email', 'phone', 'tier', 'membershipName', 'loyaltyPoints', 'totalSpend', 'visitCount', 'notes', 'lastVisitDate', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'salonId', 'centerId', 'fullName', 'email', 'phone',
+        'gender', 'dob', 'createdDate',
+        'tier', 'membershipName', 'loyaltyPoints', 'totalSpend', 'visitCount', 'notes', 'lastVisitDate',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        (!('gender' in data) || (data.gender in ['Female', 'Male', 'Other'])) &&
+        (!('dob' in data) || (data.dob is string && data.dob.size() <= 20)) &&
+        (!('createdDate' in data) || (data.createdDate is string && data.createdDate.size() <= 20)) &&
+        data.tier in ['Standard', 'Silver', 'Gold', 'VIP'] &&
+        data.membershipName is string && data.membershipName.size() <= 100 &&
+        data.loyaltyPoints is number && data.loyaltyPoints >= 0 && data.loyaltyPoints <= 10000000 &&
+        data.totalSpend is number && data.totalSpend >= 0 && data.totalSpend <= 100000000 &&
+        data.visitCount is int && data.visitCount >= 0 && data.visitCount <= 100000 &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.lastVisitDate is string && data.lastVisitDate.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'clientId', 'clientName', 'staffId', 'staffName', 'serviceId', 'serviceName', 'category', 'date', 'startMinutes', 'durationMinutes', 'price', 'status', 'roomOrChair', 'notes', 'invoiceId', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'salonId', 'centerId', 'clientId', 'clientName', 'staffId', 'staffName',
+        'serviceId', 'serviceName', 'category', 'date', 'startMinutes', 'durationMinutes',
+        'price', 'status', 'source', 'roomOrChair', 'notes', 'invoiceId', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        isValidId(data.clientId) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        isValidId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+        isValidId(data.serviceId) &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 120 &&
+        data.category in ['Hair', 'Color', 'Skin & Facial', 'Massage & Body', 'Nails', 'Bridal & Packages'] &&
+        isValidIsoDate(data.date) &&
+        data.startMinutes is int && data.startMinutes >= 360 && data.startMinutes <= 1380 &&
+        data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.price is number && data.price >= 0 && data.price <= 1000000 &&
+        data.status in ['booked', 'confirmed', 'checked_in', 'in_service', 'completed', 'cancelled', 'no_show'] &&
+        (!('source' in data) || (data.source is string && data.source.size() <= 40)) &&
+        data.roomOrChair is string && data.roomOrChair.size() <= 60 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        isValidOptionalId(data.invoiceId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, salonId) {
+      let keys = ['ownerUid', 'salonId', 'centerId', 'sku', 'name', 'brand', 'category', 'stockQty', 'reorderLevel', 'unitCost', 'retailPrice', 'isRetail', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80 &&
+        data.category in ['Hair Care', 'Skin Care', 'Color & Backbar', 'Tools', 'Retail'] &&
+        data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000 &&
+        data.reorderLevel is int && data.reorderLevel >= 0 && data.reorderLevel <= 10000 &&
+        data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 500000 &&
+        data.retailPrice is number && data.retailPrice >= 0 && data.retailPrice <= 500000 &&
+        data.isRetail is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'invoiceNumber', 'appointmentId', 'clientId', 'clientName', 'staffId', 'staffName', 'itemsSummary', 'serviceTotal', 'retailTotal', 'discount', 'tax', 'tip', 'grandTotal', 'paymentMethod', 'status', 'issuedDate', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'salonId', 'centerId', 'invoiceNumber', 'appointmentId',
+        'clientId', 'clientName', 'clientPhone', 'clientGender',
+        'staffId', 'staffName', 'itemsSummary', 'lineItems', 'productsUsed', 'productAmount',
+        'serviceTotal', 'retailTotal', 'discount', 'discountFlat', 'discountPct', 'offerCode',
+        'tax', 'tip', 'makeupAdvance', 'grandTotal', 'paymentMethod', 'notes',
+        'status', 'issuedDate', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 40 &&
+        isValidOptionalId(data.appointmentId) &&
+        isValidId(data.clientId) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 40)) &&
+        (!('clientGender' in data) || (data.clientGender in ['Female', 'Male', 'Other'])) &&
+        isValidId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+        data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 500 &&
+        (!('lineItems' in data) || isValidMapList(data.lineItems, 30)) &&
+        (!('productsUsed' in data) || isValidMapList(data.productsUsed, 30)) &&
+        (!('productAmount' in data) || (data.productAmount is number && data.productAmount >= 0 && data.productAmount <= 1000000)) &&
+        data.serviceTotal is number && data.serviceTotal >= 0 && data.serviceTotal <= 5000000 &&
+        data.retailTotal is number && data.retailTotal >= 0 && data.retailTotal <= 5000000 &&
+        data.discount is number && data.discount >= 0 && data.discount <= 5000000 &&
+        (!('discountFlat' in data) || (data.discountFlat is number && data.discountFlat >= 0 && data.discountFlat <= 5000000)) &&
+        (!('discountPct' in data) || (data.discountPct is number && data.discountPct >= 0 && data.discountPct <= 100)) &&
+        (!('offerCode' in data) || (data.offerCode is string && data.offerCode.size() <= 40)) &&
+        data.tax is number && data.tax >= 0 && data.tax <= 2000000 &&
+        data.tip is number && data.tip >= 0 && data.tip <= 1000000 &&
+        (!('makeupAdvance' in data) || (data.makeupAdvance is number && data.makeupAdvance >= 0 && data.makeupAdvance <= 5000000)) &&
+        data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= 10000000 &&
+        data.paymentMethod in ['Card', 'Cash', 'UPI', 'Mixed', 'Membership', 'Gift Card', 'Split'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.status in ['paid', 'refunded'] &&
+        isValidIsoDate(data.issuedDate) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMembershipPlan(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'name', 'tier', 'monthlyPrice', 'includedServices', 'retailDiscountPct', 'activeMembersCount', 'status', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'salonId', 'name', 'tier', 'monthlyPrice', 'validityDays',
+        'includedServices', 'serviceDiscountPct', 'retailDiscountPct', 'activeMembersCount', 'status',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.tier in ['Silver', 'Gold', 'VIP'] &&
+        data.monthlyPrice is number && data.monthlyPrice >= 0 && data.monthlyPrice <= 500000 &&
+        (!('validityDays' in data) || (data.validityDays is number && data.validityDays >= 1 && data.validityDays <= 3650)) &&
+        data.includedServices is string && data.includedServices.size() >= 1 && data.includedServices.size() <= 240 &&
+        (!('serviceDiscountPct' in data) || (data.serviceDiscountPct is number && data.serviceDiscountPct >= 0 && data.serviceDiscountPct <= 100)) &&
+        data.retailDiscountPct is number && data.retailDiscountPct >= 0 && data.retailDiscountPct <= 100 &&
+        data.activeMembersCount is int && data.activeMembersCount >= 0 && data.activeMembersCount <= 100000 &&
+        data.status in ['active', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOfferCode(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'code', 'discountType', 'discountValue', 'usageCount', 'maxUses', 'active', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'code', 'description', 'discountType', 'discountValue', 'usageCount', 'maxUses', 'active', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 40 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 200)) &&
+        data.discountType in ['percent', 'flat'] &&
+        data.discountValue is number && data.discountValue >= 0 && data.discountValue <= 500000 &&
+        data.usageCount is int && data.usageCount >= 0 && data.usageCount <= 1000000 &&
+        data.maxUses is int && data.maxUses >= 0 && data.maxUses <= 1000000 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'name', 'phone', 'source', 'status', 'followUpDate', 'notes', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'centerId', 'name', 'phone', 'source', 'serviceInterest', 'status', 'followUpDate', 'notes', 'appointmentId', 'createdDate', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.source is string && data.source.size() <= 50 &&
+        (!('serviceInterest' in data) || (data.serviceInterest is string && data.serviceInterest.size() <= 120)) &&
+        data.status in ['New', 'Follow-up', 'Booked', 'Converted', 'Lost'] &&
+        data.followUpDate is string && data.followUpDate.size() <= 20 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        (!('appointmentId' in data) || isValidOptionalId(data.appointmentId)) &&
+        (!('createdDate' in data) || (data.createdDate is string && data.createdDate.size() <= 20)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOutreachLog(data, salonId) {
+      let keys = ['ownerUid', 'salonId', 'centerId', 'clientId', 'clientName', 'phone', 'campaignType', 'message', 'sentDate', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        isValidId(data.clientId) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.campaignType in ['birthday', 'winback', 'reminder'] &&
+        data.message is string && data.message.size() <= 500 &&
+        data.sentDate is string && data.sentDate.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'staffId', 'staffName', 'date', 'status', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'centerId', 'staffId', 'staffName', 'date', 'status', 'hoursWorked', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        isValidId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+        isValidIsoDate(data.date) &&
+        data.status in ['Present', 'Absent', 'Half day', 'Leave', 'Off'] &&
+        (!('hoursWorked' in data) || (data.hoursWorked is number && data.hoursWorked >= 0 && data.hoursWorked <= 24)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRosterEntry(data, salonId) {
+      let keys = ['ownerUid', 'salonId', 'centerId', 'staffId', 'date', 'shiftStartHour', 'shiftEndHour', 'isOff', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        isValidId(data.staffId) &&
+        isValidIsoDate(data.date) &&
+        data.shiftStartHour is int && data.shiftStartHour >= 0 && data.shiftStartHour <= 23 &&
+        data.shiftEndHour is int && data.shiftEndHour >= 0 && data.shiftEndHour <= 23 &&
+        data.isOff is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMakeupBooking(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'bookingCode', 'clientName', 'packageType', 'packagePrice', 'stage', 'payments', 'createdAt', 'updatedAt'];
+      let allowedKeys = [
+        'ownerUid', 'salonId', 'centerId', 'bookingCode', 'clientName', 'clientPhone',
+        'packageType', 'packagePrice', 'packageFeatures', 'servicesIncluded', 'packageNotes',
+        'location', 'eventDate', 'eventTime', 'trialDate', 'staffId', 'staffName',
+        'stage', 'payments', 'legacyAdvance', 'driveLink', 'rating', 'review', 'notes',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.bookingCode is string && data.bookingCode.size() >= 1 && data.bookingCode.size() <= 30 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 40)) &&
+        data.packageType in ['Bride', 'Groom', 'Party'] &&
+        data.packagePrice is number && data.packagePrice >= 0 && data.packagePrice <= 5000000 &&
+        (!('packageFeatures' in data) || (data.packageFeatures is string && data.packageFeatures.size() <= 400)) &&
+        (!('servicesIncluded' in data) || (data.servicesIncluded is string && data.servicesIncluded.size() <= 400)) &&
+        (!('packageNotes' in data) || (data.packageNotes is string && data.packageNotes.size() <= 400)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 200)) &&
+        (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 40)) &&
+        (!('eventTime' in data) || (data.eventTime is string && data.eventTime.size() <= 20)) &&
+        (!('trialDate' in data) || (data.trialDate is string && data.trialDate.size() <= 40)) &&
+        (!('staffId' in data) || isValidOptionalId(data.staffId)) &&
+        (!('staffName' in data) || (data.staffName is string && data.staffName.size() <= 100)) &&
+        data.stage in ['Enquiry', 'Confirmed', 'Trial done', 'Event done', 'Balance collected', 'Closed'] &&
+        isValidMapList(data.payments, 30) &&
+        (!('legacyAdvance' in data) || (data.legacyAdvance is number && data.legacyAdvance >= 0 && data.legacyAdvance <= 5000000)) &&
+        (!('driveLink' in data) || (data.driveLink is string && data.driveLink.size() <= 300)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('review' in data) || (data.review is string && data.review.size() <= 500)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBackbarProduct(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'name', 'brand', 'kind', 'unit', 'packSize', 'reorderLevel', 'costPerPack', 'vendor', 'openingStock', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'centerId', 'name', 'brand', 'kind', 'unit', 'packSize', 'reorderLevel', 'costPerPack', 'vendor', 'vendorPhone', 'expiryDate', 'openingStock', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80 &&
+        data.kind in ['Facial Kit', 'Cream', 'Gel', 'Colour', 'Developer', 'Serum'] &&
+        data.unit in ['count', 'grams', 'ml'] &&
+        data.packSize is number && data.packSize > 0 && data.packSize <= 100000 &&
+        data.reorderLevel is number && data.reorderLevel >= 0 && data.reorderLevel <= 100000 &&
+        data.costPerPack is number && data.costPerPack >= 0 && data.costPerPack <= 500000 &&
+        data.vendor is string && data.vendor.size() <= 100 &&
+        (!('vendorPhone' in data) || (data.vendorPhone is string && data.vendorPhone.size() <= 40)) &&
+        (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 20)) &&
+        data.openingStock is number && data.openingStock >= 0 && data.openingStock <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockMove(data, salonId) {
+      let keys = ['ownerUid', 'salonId', 'centerId', 'productId', 'productName', 'moveType', 'quantity', 'reason', 'recordedBy', 'date', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        isValidId(data.productId) &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140 &&
+        data.moveType in ['receipt', 'wastage', 'adjustment'] &&
+        data.quantity is number && data.quantity >= -1000000 && data.quantity <= 1000000 &&
+        data.reason is string && data.reason.size() <= 240 &&
+        data.recordedBy is string && data.recordedBy.size() <= 100 &&
+        isValidIsoDate(data.date) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseOrder(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'poNumber', 'vendor', 'status', 'items', 'totalCost', 'orderDate', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'centerId', 'poNumber', 'vendor', 'vendorPhone', 'status', 'items', 'totalCost', 'orderDate', 'notes', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.poNumber is string && data.poNumber.size() >= 1 && data.poNumber.size() <= 30 &&
+        data.vendor is string && data.vendor.size() >= 1 && data.vendor.size() <= 100 &&
+        (!('vendorPhone' in data) || (data.vendorPhone is string && data.vendorPhone.size() <= 40)) &&
+        data.status in ['Draft', 'Sent', 'Partial', 'Received'] &&
+        isValidMapList(data.items, 30) &&
+        data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 10000000 &&
+        isValidIsoDate(data.orderDate) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockEntry(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'invoiceNumber', 'vendor', 'date', 'items', 'totalCost', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'centerId', 'invoiceNumber', 'vendor', 'date', 'items', 'totalCost', 'notes', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 40 &&
+        data.vendor is string && data.vendor.size() >= 1 && data.vendor.size() <= 100 &&
+        isValidIsoDate(data.date) &&
+        isValidMapList(data.items, 30) &&
+        data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 10000000 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseRecord(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'category', 'date', 'amount', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'centerId', 'category', 'date', 'amount', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        isValidIsoDate(data.date) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 10000000 &&
+        (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayrollRecord(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'centerId', 'staffId', 'staffName', 'date', 'grossSales', 'netSales', 'normalIncentive', 'comboIncentive', 'otHours', 'otPay', 'totalPayout', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'centerId', 'staffId', 'staffName', 'date', 'grossSales', 'netSales', 'targetApplied', 'normalIncentive', 'comboIncentive', 'otHours', 'otPay', 'totalPayout', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidId(data.centerId) &&
+        isValidId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+        isValidIsoDate(data.date) &&
+        data.grossSales is number && data.grossSales >= 0 && data.grossSales <= 10000000 &&
+        data.netSales is number && data.netSales >= 0 && data.netSales <= 10000000 &&
+        (!('targetApplied' in data) || (data.targetApplied is number && data.targetApplied >= 0 && data.targetApplied <= 1000000)) &&
+        data.normalIncentive is number && data.normalIncentive >= 0 && data.normalIncentive <= 1000000 &&
+        data.comboIncentive is number && data.comboIncentive >= 0 && data.comboIncentive <= 1000000 &&
+        data.otHours is number && data.otHours >= 0 && data.otHours <= 24 &&
+        data.otPay is number && data.otPay >= 0 && data.otPay <= 1000000 &&
+        data.totalPayout is number && data.totalPayout >= 0 && data.totalPayout <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPnlLiability(data, salonId) {
+      let keys = ['ownerUid', 'salonId', 'fromDate', 'toDate', 'items', 'totalAmount', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        isValidIsoDate(data.fromDate) &&
+        isValidIsoDate(data.toDate) &&
+        isValidMapList(data.items, 30) &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 50000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeamUser(data, salonId) {
+      let requiredKeys = ['ownerUid', 'salonId', 'name', 'email', 'role', 'active', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['ownerUid', 'salonId', 'name', 'email', 'role', 'active', 'linkedStaffId', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.ownerUid) &&
+        data.salonId == salonId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.role in ['owner', 'admin', 'manager', 'staff'] &&
+        data.active is bool &&
+        (!('linkedStaffId' in data) || isValidOptionalId(data.linkedStaffId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    match /users/{userId}/private/profile {
+      allow get: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid &&
+        isValidUserPrivateProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) && userId == request.auth.uid &&
+        isValidUserPrivateProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'defaultSalonId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /salons/{salonId} {
+      allow get: if isVerifiedUser() && isValidId(salonId) && (resource == null || existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(salonId) &&
+        isValidSalon(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(salonId) &&
+        isValidSalon(incoming()) &&
+        (existing().ownerUid == request.auth.uid || isAdmin()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'currency', 'timezone', 'seeded',
+            'inactiveDaysThreshold', 'birthdayWindowDays', 'workingMonthStartDay',
+            'feeDeductionPct', 'lastBackupAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(salonId) && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      match /centers/{centerId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(centerId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(centerId) &&
+          isValidCenter(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(centerId) &&
+          isValidCenter(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'address', 'phone', 'taxRate', 'openHour', 'closeHour', 'chairCount', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(centerId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /staff/{staffId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(staffId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(staffId) &&
+          isValidStaffMember(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(staffId) &&
+          isValidStaffMember(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'centerId', 'name', 'roleTitle', 'specialty', 'phone', 'avatarUrl',
+              'commissionRate', 'hourlyRate', 'monthlyTarget', 'weekdayDailyTarget',
+              'weekendDailyTarget', 'dailyTarget', 'incentivePct', 'status',
+              'shiftStartHour', 'shiftEndHour', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(staffId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /services/{serviceId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(serviceId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(serviceId) &&
+          isValidServiceItem(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(serviceId) &&
+          isValidServiceItem(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'serviceTier', 'comboIncentive',
+              'durationMinutes', 'price', 'taxable', 'active', 'description',
+              'defaultBackbarUsage', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(serviceId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /clients/{clientId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(clientId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(clientId) &&
+          isValidClient(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(clientId) &&
+          isValidClient(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'centerId', 'fullName', 'email', 'phone', 'gender', 'dob', 'createdDate',
+              'tier', 'membershipName', 'loyaltyPoints', 'totalSpend', 'visitCount',
+              'notes', 'lastVisitDate', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(clientId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /appointments/{appointmentId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(appointmentId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(appointmentId) &&
+          isValidAppointment(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(appointmentId) &&
+          isValidAppointment(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'startMinutes', 'durationMinutes', 'staffId', 'staffName',
+              'serviceId', 'serviceName', 'category', 'price', 'source',
+              'roomOrChair', 'notes', 'status', 'invoiceId', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(appointmentId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /inventory/{productId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) &&
+          isValidProduct(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) &&
+          isValidProduct(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'centerId', 'sku', 'name', 'brand', 'category',
+              'stockQty', 'reorderLevel', 'unitCost', 'retailPrice', 'isRetail', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(invoiceId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().invoiceNumber == existing().invoiceNumber &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'centerId', 'clientId', 'clientName', 'clientPhone', 'clientGender',
+              'staffId', 'staffName', 'itemsSummary', 'lineItems', 'productsUsed', 'productAmount',
+              'serviceTotal', 'retailTotal', 'discount', 'discountFlat', 'discountPct', 'offerCode',
+              'tax', 'tip', 'makeupAdvance', 'grandTotal', 'paymentMethod', 'notes',
+              'status', 'issuedDate', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(invoiceId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /memberships/{planId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(planId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(planId) &&
+          isValidMembershipPlan(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(planId) &&
+          isValidMembershipPlan(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'tier', 'monthlyPrice', 'validityDays', 'includedServices',
+              'serviceDiscountPct', 'retailDiscountPct', 'activeMembersCount', 'status', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(planId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /offerCodes/{codeId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(codeId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(codeId) &&
+          isValidOfferCode(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(codeId) &&
+          isValidOfferCode(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['code', 'description', 'discountType', 'discountValue', 'usageCount', 'maxUses', 'active', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(codeId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /enquiries/{enquiryId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(enquiryId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(enquiryId) &&
+          isValidEnquiry(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(enquiryId) &&
+          isValidEnquiry(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['centerId', 'name', 'phone', 'source', 'serviceInterest', 'status', 'followUpDate', 'notes', 'appointmentId', 'createdDate', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(enquiryId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /outreachLogs/{logId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(logId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(logId) &&
+          isValidOutreachLog(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(logId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /attendance/{recordId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) &&
+          isValidAttendanceRecord(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) &&
+          isValidAttendanceRecord(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hoursWorked', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /rosters/{rosterId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(rosterId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(rosterId) &&
+          isValidRosterEntry(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(rosterId) &&
+          isValidRosterEntry(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['shiftStartHour', 'shiftEndHour', 'isOff', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(rosterId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /makeupBookings/{bookingId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(bookingId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(bookingId) &&
+          isValidMakeupBooking(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(bookingId) &&
+          isValidMakeupBooking(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().bookingCode == existing().bookingCode &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'centerId', 'clientName', 'clientPhone', 'packageType', 'packagePrice',
+              'packageFeatures', 'servicesIncluded', 'packageNotes', 'location',
+              'eventDate', 'eventTime', 'trialDate', 'staffId', 'staffName',
+              'stage', 'payments', 'legacyAdvance', 'driveLink', 'rating', 'review', 'notes', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(bookingId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /backbarProducts/{productId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) &&
+          isValidBackbarProduct(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) &&
+          isValidBackbarProduct(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'centerId', 'name', 'brand', 'kind', 'unit', 'packSize',
+              'reorderLevel', 'costPerPack', 'vendor', 'vendorPhone', 'expiryDate', 'openingStock', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(productId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /stockMoves/{moveId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(moveId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(moveId) &&
+          isValidStockMove(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(moveId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /purchaseOrders/{poId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(poId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(poId) &&
+          isValidPurchaseOrder(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(poId) &&
+          isValidPurchaseOrder(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().poNumber == existing().poNumber &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'items', 'totalCost', 'notes', 'vendorPhone', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(poId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /stockEntries/{entryId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(entryId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(entryId) &&
+          isValidStockEntry(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(entryId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(expenseId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(expenseId) &&
+          isValidExpenseRecord(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(expenseId) &&
+          isValidExpenseRecord(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['centerId', 'category', 'date', 'amount', 'paymentMethod', 'notes', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(expenseId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /payrollRecords/{recordId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) &&
+          isValidPayrollRecord(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) &&
+          isValidPayrollRecord(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['grossSales', 'netSales', 'targetApplied', 'normalIncentive', 'comboIncentive', 'otHours', 'otPay', 'totalPayout', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /pnlLiabilities/{rangeId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(rangeId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(rangeId) &&
+          isValidPnlLiability(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(rangeId) &&
+          isValidPnlLiability(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().fromDate == existing().fromDate &&
+          incoming().toDate == existing().toDate &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['items', 'totalAmount', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(rangeId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+
+      match /teamUsers/{userRecordId} {
+        allow get: if isVerifiedUser() && isValidId(salonId) && isValidId(userRecordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(salonId) && isValidId(userRecordId) &&
+          isValidTeamUser(incoming(), salonId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isOwnerOfSalon(salonId);
+        allow update: if isVerifiedUser() && isValidId(salonId) && isValidId(userRecordId) &&
+          isValidTeamUser(incoming(), salonId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().salonId == existing().salonId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'role', 'active', 'linkedStaffId', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(salonId) && isValidId(userRecordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}
